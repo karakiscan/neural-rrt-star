@@ -81,3 +81,23 @@ in git.
 * `planners/samplers.py`: pluggable samplers. `UniformSampler` for RRT*;
   `CellWeightSampler` + `MixtureSampler` are ready for the CNN heat map.
 * `common/viz.py`: `plot_planner` / `plot_result` draw map, tree and paths.
+
+## Neural RRT* (stand-in heat map) and Informed RRT*
+
+```powershell
+.venv\Scripts\python -m tests.test_step3
+.venv\Scripts\python -m experiments.compare_planners --maps 10 --repeats 5 --iters 3000 --show
+```
+
+* `model/heatmap.py`: the heat-map interface
+  `predict_heatmap(grid, start, goal) -> (64, 64) array in [0, 1]`. The CNN
+  implements this method. Until then there are stand-ins: `OracleHeatmap`
+  (blurred, dilated A* path), `MirroredHeatmap` (the oracle flipped
+  left-right, deliberately wrong) and `UniformHeatmap`.
+* `planners/neural_rrt_star.py`:
+  * `NeuralRRTStar(grid, predictor, mu=0.5)` is RRT* where a fraction `mu` of
+    the samples comes from the heat map and the rest is uniform.
+  * `InformedRRTStar(grid)` samples inside the start/goal ellipse once it has
+    a path.
+* Switching planners is a one-line change: `RRTStar(grid)`,
+  `InformedRRTStar(grid)` or `NeuralRRTStar(grid, predictor)`.

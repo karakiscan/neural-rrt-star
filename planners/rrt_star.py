@@ -63,6 +63,8 @@ class RRTStar:
         cost_hist, node_hist = [], []
         best_cost, best_node = math.inf, -1
         first_it = first_t = None
+        # Samplers may optionally implement set_solution(cost) to hear about better paths.
+        on_solution = getattr(self.sampler, "set_solution", None)
         t0 = time.perf_counter()
         it = 0
 
@@ -117,6 +119,8 @@ class RRTStar:
                 tot = np.asarray(costs)[g] + np.hypot(index.pts[g, 0] - goal[0],
                                                       index.pts[g, 1] - goal[1])
                 k = int(np.argmin(tot))
+                if float(tot[k]) < best_cost and on_solution is not None:
+                    on_solution(float(tot[k]))  # e.g. informed sampling shrinks its ellipse
                 best_cost, best_node = float(tot[k]), int(g[k])
                 if first_it is None:
                     first_it, first_t = it, time.perf_counter() - t0

@@ -52,6 +52,42 @@ class CellWeightSampler:
         return np.array([r, c], dtype=float) + rng.random(2)
 
 
+class InformedSampler:
+    """Informed RRT* sampling (Gammell et al., 2014).
+
+    Before a solution exists it defers to `base`. Once the planner reports a
+    path of cost c (via set_solution), it samples uniformly inside the ellipse
+    with foci start and goal and major axis c: only points there can lie on a
+    path shorter than c. Points outside the map are rejected and redrawn.
+    """
+
+    def __init__(self, grid: np.ndarray, start, goal, base=None, max_tries: int = 100):
+        self.h, self.w = grid.shape
+        self.start, self.goal = np.asarray(start, float), np.asarray(goal, float)
+        self.base = base if base is not None else UniformSampler(grid)
+        self.c_min = float(np.linalg.norm(self.goal - self.start))
+        self.centre = (self.start + self.goal) / 2
+        d = (self.goal - self.start) / max(self.c_min, 1e-12)
+        self.rot = np.array([[d[0], -d[1]], [d[1], d[0]]])  # first axis along start -> goal
+        self.c_best = np.inf
+        self.max_tries = max_tries
+
+    def set_solution(self, cost: float) -> None:
+        self.c_best = min(self.c_best, cost)
+
+    def sample(self, rng: np.random.Generator) -> np.ndarray:
+        if not np.isfinite(self.c_best):
+            return self.base.sample(rng)
+        a = self.c_best / 2
+        b = np.sqrt(max(self.c_best ** 2 - self.c_min ** 2, 0.0)) / 2
+        for _ in range(self.max_tries):
+            r, th = np.sqrt(rng.random()), 2 * np.pi * rng.random()  # uniform in unit disc
+            p = self.centre + self.rot @ np.array([a * r * np.cos(th), b * r * np.sin(th)])
+            if 0 <= p[0] < self.h and 0 <= p[1] < self.w:
+                return p
+        return self.base.sample(rng)
+
+
 class MixtureSampler:
     """With probability `p_guided` use `guided`, otherwise `fallback`.
     Neural RRT* = MixtureSampler(CellWeightSampler(heatmap), UniformSampler(grid), 0.5)."""
