@@ -48,3 +48,36 @@ Run from the repo root:
 
 It checks the seeding and the map convention, then writes
 `outputs/smoke_test.png`.
+
+## Dataset (Step 1)
+
+```powershell
+.venv\Scripts\python -m tests.test_step1
+.venv\Scripts\python -m experiments.make_dataset --workers 6
+.venv\Scripts\python -m experiments.plot_samples data/train.npz --n 20 --show
+```
+
+Builds `data/train.npz` (12,000), `data/val.npz` (1,500) and `data/test.npz`
+(1,500): random rectangle/circle maps at 10-30% density, start and goal at least
+20 cells apart in the same free region, and the optimal 8-connected A* path.
+Every sample's map comes from its own seed, so no map is shared between splits
+and the files can be rebuilt exactly (about 30 s), which is why `data/` is not
+in git.
+
+## Planners (Step 2)
+
+```powershell
+.venv\Scripts\python -m tests.test_step2
+.venv\Scripts\python -m experiments.rrt_star_check --maps 10 --iters 4000 --show
+```
+
+* `planners/rrt.py`: plain RRT, stops at the first path.
+* `planners/rrt_star.py`: RRT* with choose-parent and rewire, shrinking
+  radius `min(gamma * sqrt(log n / n), 8)`, keeps improving until `max_iters`.
+* `planners/collision.py`: Bresenham line collision check (no corner cutting).
+* `planners/tree.py`: nearest-node search with `scipy.spatial.cKDTree`, and
+  `PlanResult` (path, cost, first-solution iteration and time, cost per
+  iteration, node count).
+* `planners/samplers.py`: pluggable samplers. `UniformSampler` for RRT*;
+  `CellWeightSampler` + `MixtureSampler` are ready for the CNN heat map.
+* `common/viz.py`: `plot_planner` / `plot_result` draw map, tree and paths.
