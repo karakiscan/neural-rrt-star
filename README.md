@@ -101,3 +101,26 @@ in git.
     a path.
 * Switching planners is a one-line change: `RRTStar(grid)`,
   `InformedRRTStar(grid)` or `NeuralRRTStar(grid, predictor)`.
+
+## U-Net heat map (Step 4)
+
+```powershell
+.venv\Scripts\python -m tests.test_step4
+.venv\Scripts\python -m model.train --tag small --epochs 3 --base 8   # quick local run
+```
+
+Full training runs on Colab: open `notebooks/train_unet.ipynb`, pick a T4 GPU
+runtime and run all cells. It builds the dataset, trains, saves
+`best.pt` + `history.csv` to Google Drive, plots the training curves and
+overlays predicted heat maps on A* paths for test maps.
+
+* `model/unet.py`: `UNet` (4 levels, 64x64 -> 4x4, max-pool keeps the one-cell
+  start/goal marks) and `encode_inputs` (map / start / goal -> 3 channels).
+* `model/losses.py`: weighted BCE (`pos_weight = sqrt(neg / pos)`) + Dice.
+* `model/train.py`: AdamW + cosine LR, rotation/mirror augmentation (8
+  symmetries), mixed precision on GPU; keeps the checkpoint with the lowest
+  validation loss.
+* `model/heatmap.py`: `CNNHeatmap("runs/unet/best.pt")` is the predictor:
+  `NeuralRRTStar(grid, CNNHeatmap(...), mu=0.5)`.
+
+Checkpoints (`*.pt`) and `runs/` are not in git.

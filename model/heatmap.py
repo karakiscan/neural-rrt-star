@@ -9,7 +9,8 @@ or points. High values mark where the optimal path probably goes. Emir's CNN
 will be one more class with this method (it builds the 3-channel input
 map / start / goal, runs the U-Net and returns the sigmoid output).
 
-Stand-ins until the CNN exists:
+CNNHeatmap(checkpoint) is the learned predictor (model/unet.py, trained with
+model/train.py). Stand-ins for comparison:
     OracleHeatmap    blurred, dilated A* path: the best a CNN could hope for
     MirroredHeatmap  the oracle flipped left-right: confidently wrong, to show
                      that the uniform part of the sampler keeps planning working
@@ -72,3 +73,32 @@ class MirroredHeatmap(OracleHeatmap):
 class UniformHeatmap:
     def predict_heatmap(self, grid, start, goal) -> np.ndarray:
         return (grid == FREE).astype(float)
+
+
+class CNNHeatmap:
+    """The trained U-Net. predict_heatmap builds the 3-channel input
+    (map / start / goal), runs the network and returns the sigmoid output with
+    obstacle cells set to 0.
+
+        predictor = CNNHeatmap("runs/unet/best.pt")
+        planner = NeuralRRTStar(grid, predictor, mu=0.5)
+    """
+
+    def __init__(self, checkpoint, device: str = "cpu"):
+        import torch  # only needed for the CNN, not for the stand-ins
+
+        from model.unet import load_unet
+
+        self._torch = torch
+        self.device = torch.device(device)
+        self.model = load_unet(checkpoint, self.device)
+
+    def predict_heatmap(self, grid, start, goal) -> np.ndarray:
+        from model.unet import encode_inputs
+
+        x = encode_inputs(grid[None], np.asarray([start], float), np.asarray([goal], float))
+        with self._torch.inference_mode():
+            logits = self.model(self._torch.from_numpy(x).to(self.device))
+        heat = self._torch.sigmoid(logits)[0, 0].float().cpu().numpy().astype(float)
+        heat[grid != FREE] = 0.0
+        return heat
