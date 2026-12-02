@@ -1,0 +1,4 @@
+numpy
+scipy
+matplotlib
+torch  # local: CPU build is fine; training runs on Colab
