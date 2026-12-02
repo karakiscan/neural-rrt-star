@@ -66,6 +66,7 @@ def check_samples() -> None:
     a, b = make_sample("train", 7), make_sample("train", 7)
     assert np.array_equal(a["map"], b["map"]) and a["start"] == b["start"]
     assert not np.array_equal(a["map"], make_sample("test", 7)["map"])
+    assert not np.array_equal(a["map"], make_sample("val", 7)["map"])
     print("Sample checks passed")
 
 
