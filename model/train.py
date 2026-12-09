@@ -2,6 +2,7 @@ r"""Train the U-Net on data/{train,val}.npz. Runs on Colab (GPU) or locally (CPU
 
     python -m model.train --epochs 40 --out-dir runs/unet
     python -m model.train --tag small --epochs 3 --base 8        # quick local check
+    python -m model.train --target near_optimal --out-dir runs/unet_near_optimal
 
 Writes <out-dir>/best.pt (lowest validation loss) and <out-dir>/history.csv
 (loss and metrics per epoch, for the report's training curves).
@@ -12,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import math
+import os
 import time
 from pathlib import Path
 
@@ -22,15 +24,37 @@ from common.config import DATA_DIR
 from common.utils import set_seed
 from maps.dataset import load_split
 from model.losses import BCEDiceLoss, confusion_counts, pos_weight_from_targets
+from model.targets import near_optimal_mask
 from model.unet import UNet, encode_inputs
 
 
-def load_tensors(path: Path) -> tuple[torch.Tensor, torch.Tensor]:
-    """inputs (N, 3, H, W) uint8 and path masks (N, 1, H, W) uint8."""
+def _near_optimal(job):
+    return near_optimal_mask(*job)
+
+
+def load_tensors(path: Path, target: str = "astar", slack: float = 0.02,
+                 workers: int = 1) -> tuple[torch.Tensor, torch.Tensor]:
+    """inputs (N, 3, H, W) uint8 and target masks (N, 1, H, W) uint8.
+
+    target "astar": the one A* path stored in the dataset.
+    target "near_optimal": every cell on some path at most (1 + slack) x the
+    optimal length (model/targets.py), so equally good routes are all marked.
+    """
     d = load_split(path)
     x = encode_inputs(d["maps"], d["starts"], d["goals"]).astype(np.uint8)  # all values are 0/1
-    y = d["path_masks"].astype(np.uint8)[:, None]
-    return torch.from_numpy(x), torch.from_numpy(y)
+    if target == "astar":
+        y = d["path_masks"]
+    elif target == "near_optimal":
+        jobs = [(g, s, t, slack) for g, s, t in zip(d["maps"], d["starts"], d["goals"])]
+        if workers > 1:
+            from multiprocessing import Pool
+            with Pool(workers) as pool:
+                y = np.stack(pool.map(_near_optimal, jobs, chunksize=256))
+        else:
+            y = np.stack([_near_optimal(j) for j in jobs])
+    else:
+        raise ValueError(f"unknown target {target!r}")
+    return torch.from_numpy(x), torch.from_numpy(y.astype(np.uint8)[:, None])
 
 
 def d4_augment(x: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -97,14 +121,20 @@ def main(argv=None) -> None:
     ap.add_argument("--dice-weight", type=float, default=1.0)
     ap.add_argument("--no-augment", action="store_true", help="turn off rotation/mirror augmentation")
     ap.add_argument("--limit", type=int, default=None, help="use only the first N training samples")
+    ap.add_argument("--target", choices=["astar", "near_optimal"], default="astar",
+                    help="astar: the dataset's single A* path; near_optimal: all paths within --slack")
+    ap.add_argument("--slack", type=float, default=0.02,
+                    help="near_optimal: allowed excess length, 0.02 = up to 2%% longer than optimal")
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1),
+                    help="processes for building near_optimal targets")
     ap.add_argument("--device", default=None, help="cuda / cpu (default: cuda if available)")
     args = ap.parse_args(argv)
 
     set_seed()
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     sfx = f"_{args.tag}" if args.tag else ""
-    x_tr, y_tr = load_tensors(args.data_dir / f"train{sfx}.npz")
-    x_va, y_va = load_tensors(args.data_dir / f"val{sfx}.npz")
+    x_tr, y_tr = load_tensors(args.data_dir / f"train{sfx}.npz", args.target, args.slack, args.workers)
+    x_va, y_va = load_tensors(args.data_dir / f"val{sfx}.npz", args.target, args.slack, args.workers)
     if args.limit:
         x_tr, y_tr = x_tr[:args.limit], y_tr[:args.limit]
     pos_weight = args.pos_weight if args.pos_weight is not None else pos_weight_from_targets(y_tr)
@@ -117,7 +147,8 @@ def main(argv=None) -> None:
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
     scaler = torch.amp.GradScaler(device.type, enabled=device.type == "cuda")
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"device={device}  train={len(x_tr)}  val={len(x_va)}  "
+    print(f"target={args.target}" + (f" (slack {args.slack})" if args.target != "astar" else "")
+          + f"  device={device}  train={len(x_tr)}  val={len(x_va)}  "
           f"params={n_params / 1e6:.2f}M  pos_weight={pos_weight:.2f}", flush=True)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
