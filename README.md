@@ -149,3 +149,30 @@ Checkpoints (`*.pt`) and `runs/` are not in git.
 * `experiments/eval_heatmaps.py` scores heat maps by what matters for sampling:
   is start linked to goal, does the band contain an optimal path, how much of
   the heat lies on near-optimal cells.
+
+## Tree-growth animations (Step 6)
+
+```powershell
+.venv\Scripts\python -m tests.test_step6
+.venv\Scripts\python -m experiments.animate_growth                                  # outputs/tree_growth.gif
+.venv\Scripts\python -m experiments.animate_growth --index 11 --out outputs/growth_11.mp4
+.venv\Scripts\python -m experiments.animate_growth --cnn runs/unet_near/best.pt --tta --informed
+```
+
+![RRT* vs Neural RRT* tree growth](docs/tree_growth.gif)
+
+RRT* and Neural RRT* side by side on the same test map, start, goal, iteration
+budget and seed. Each frame shows both trees after the same iteration, the best
+path so far (navy) and the A* path (orange). Without `--cnn` the heat map is the
+`OracleHeatmap` stand-in; `--cnn CHECKPOINT [--tta]` uses the U-Net instead, and
+`--informed` adds Informed RRT* as a third panel. A `.mp4` output name writes a
+video with ffmpeg; anything else writes a GIF.
+
+* `RRTStar(..., record_growth=True)` (and so `NeuralRRTStar` / `InformedRRTStar`)
+  fills `PlanResult.growth`, a `TreeGrowth` event log: when each node was added
+  and to which parent, every rewire, and the best goal node after each
+  iteration. It is off by default, and turning it on does not change the run.
+* `TreeGrowth.snapshots(iterations)` replays the log and gives the exact tree at
+  those iterations, rewires included.
+* `common/viz.py`: `animate_growth(grid, results, start, goal, out_path, ...)`
+  draws any number of recorded runs side by side with `FuncAnimation`.
