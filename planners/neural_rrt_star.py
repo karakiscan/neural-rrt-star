@@ -11,6 +11,11 @@ probabilistically complete even when the heat map is wrong.
 
 `predictor` is anything with predict_heatmap(grid, start, goal) (see
 model/heatmap.py); Emir's CNN plugs in there with no change to the planner.
+
+Trust check (optional): with fallback_mu set, the planner first checks that the
+heat map links start and goal through free cells with heat > connect_threshold.
+If it does not, the network is unsure on this map, so the planner uses
+fallback_mu instead of mu (0 = plain RRT*, i.e. never worse than the baseline).
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from typing import Optional
 import numpy as np
 
 from common.config import FREE
+from model.targets import heat_connected
 from planners.rrt_star import RRTStar
 from planners.samplers import CellWeightSampler, InformedSampler, MixtureSampler, UniformSampler
 
@@ -35,19 +41,24 @@ def heatmap_sampler(grid: np.ndarray, heatmap: np.ndarray, mu: float = 0.5):
 
 
 class NeuralRRTStar(RRTStar):
-    def __init__(self, grid: np.ndarray, predictor, mu: float = 0.5, **kw):
+    def __init__(self, grid: np.ndarray, predictor, mu: float = 0.5,
+                 fallback_mu: Optional[float] = None, connect_threshold: float = 0.05, **kw):
         super().__init__(grid, **kw)
         self.predictor = predictor
         self.mu = mu
+        self.fallback_mu = fallback_mu
+        self.connect_threshold = connect_threshold
 
     def plan(self, start, goal, rng: Optional[np.random.Generator] = None):
         t0 = time.perf_counter()
         heat = self.predictor.predict_heatmap(self.grid, start, goal)
+        connected = heat_connected(self.grid, heat, start, goal, self.connect_threshold)
+        mu = self.mu if connected or self.fallback_mu is None else self.fallback_mu
         t_pred = time.perf_counter() - t0
-        self.sampler = heatmap_sampler(self.grid, heat, self.mu)
+        self.sampler = heatmap_sampler(self.grid, heat, mu)
         res = super().plan(start, goal, rng)
-        res.info.update(planner=f"Neural RRT* ({type(self.predictor).__name__})", mu=self.mu,
-                        predict_time_s=t_pred, heatmap=heat)
+        res.info.update(planner=f"Neural RRT* ({type(self.predictor).__name__})", mu=mu,
+                        heat_connected=connected, predict_time_s=t_pred, heatmap=heat)
         return res
 
 

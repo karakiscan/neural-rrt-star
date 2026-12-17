@@ -124,3 +124,28 @@ overlays predicted heat maps on A* paths for test maps.
   `NeuralRRTStar(grid, CNNHeatmap(...), mu=0.5)`.
 
 Checkpoints (`*.pt`) and `runs/` are not in git.
+
+## Heat-map fixes (Step 5)
+
+```powershell
+.venv\Scripts\python -m tests.test_step5
+.venv\Scripts\python -m model.train --target near_optimal --out-dir runs/unet_near
+.venv\Scripts\python -m experiments.eval_heatmaps --model astar=runs/unet/best.pt --model near=runs/unet_near/best.pt --tta --show-maps 933 152
+.venv\Scripts\python -m experiments.compare_planners --cnn near=runs/unet_near/best.pt --tta --fallback-mu 0
+```
+
+* **Near-optimal target** (`model/targets.py`, `--target near_optimal`): train on
+  every cell of some path at most `--slack` (default 2%) longer than optimal,
+  instead of the one path A* returned. On an 8-connected grid there are many
+  equally short paths (on average ~4.6x as many cells as one A* path), and
+  near-equal detours round an obstacle on either side; the single-path target
+  punishes the network for marking those.
+* **TTA** (`CNNHeatmap(ckpt, tta=True)`): average the network over the 8
+  rotations/mirrors of the map (one batch of 8). Where it is unsure which side of
+  an obstacle to take, the average marks both.
+* **Trust check** (`NeuralRRTStar(..., fallback_mu=0.0)`): if the heat band
+  (heat > 0.05) does not connect start and goal, use `fallback_mu` for that run;
+  with 0 the planner is plain RRT* there, so a bad heat map cannot make it worse.
+* `experiments/eval_heatmaps.py` scores heat maps by what matters for sampling:
+  is start linked to goal, does the band contain an optimal path, how much of
+  the heat lies on near-optimal cells.
