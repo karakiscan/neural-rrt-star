@@ -176,3 +176,55 @@ video with ffmpeg; anything else writes a GIF.
   those iterations, rewires included.
 * `common/viz.py`: `animate_growth(grid, results, start, goal, out_path, ...)`
   draws any number of recorded runs side by side with `FuncAnimation`.
+
+## RRT* vs. Neural RRT* simulation with cost curve
+
+`experiments/animate_planners.py` runs RRT* and Neural RRT* (U-Net) on the same
+test map with the same seed and saves an animation of both trees growing, with
+the best path and the path cost / A* over iterations:
+
+```
+python -m experiments.animate_planners --cnn runs/unet/best.pt --index 949 276 42 --iters 1500
+```
+
+It writes `outputs/sim_map{i}.gif` (`--mp4` for video) and a still of the last
+frame. For the statistics, compare only these two planners with
+`compare_planners --cnn U-Net=runs/unet/best.pt --skip "Informed RRT*"
+--skip "Neural RRT* (oracle)" --skip "Neural RRT* (mirrored)"`. Both are in the
+Colab notebook. Costs are relative to the 8-connected A* length, so values a
+little below 1 are expected (the planners move at any angle).
+
+It is built on `record_growth` / `TreeGrowth` above and adds a path cost / A*
+panel below the two trees, with the first-path iterations marked.
+
+The report table (paired RRT* vs Neural RRT* runs: success rate, first-path
+iteration and time, path length / A* at each checkpoint, share of runs where
+Neural RRT* was faster, Wilcoxon signed-rank p-value) comes from the CSV:
+
+```
+python -m experiments.report_table
+```
+
+## Limitations
+
+- **Equal-length paths.** On an 8-connected grid there are often many shortest
+  paths of the same length, and A* returns one of them. The U-Net is trained on
+  that one path, so where two routes are (nearly) equally short, e.g. around
+  either side of an obstacle, it can split its heat between both branches,
+  leave a gap in the band, or pick the side A* did not. We tried a near-optimal
+  training target (`--target near_optimal`) and test-time augmentation; they
+  did not give a clear improvement, so the results use the plain A* target.
+  The uniform half of the samples (mu = 0.5) keeps the planner complete when
+  the heat map is wrong.
+- **Coverage underestimates quality.** "A* path coverage" counts a correct band
+  around an equally short path as a miss.
+- **Small, synthetic, static maps.** 64x64 2D grids from one generator, a point
+  robot and no moving obstacles; other map styles or sizes would need new
+  training data.
+- **Iterations vs wall-clock time.** The U-Net runs once per query (a few ms on
+  a CPU). On these small maps RRT* finds its first path in about as long, so
+  fewer iterations do not always mean less time; the gain should grow with
+  harder maps and more expensive collision checks.
+- **Fixed settings.** mu = 0.5, step size and iteration budget were not tuned,
+  and the planners are pure Python, so absolute times are only comparable
+  within this project.
