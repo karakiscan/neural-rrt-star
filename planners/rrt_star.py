@@ -26,13 +26,13 @@ import numpy as np
 from common.config import FREE
 from planners.collision import point_free, segment_free
 from planners.samplers import UniformSampler
-from planners.tree import NodeIndex, PlanResult, extract_path, steer
+from planners.tree import NodeIndex, PlanResult, TreeGrowth, extract_path, steer
 
 
 class RRTStar:
     def __init__(self, grid: np.ndarray, step_size: float = 3.0, goal_bias: float = 0.05,
                  max_iters: int = 3000, max_radius: float = 8.0, gamma_scale: float = 1.0,
-                 sampler=None, stop_at_first: bool = False):
+                 sampler=None, stop_at_first: bool = False, record_growth: bool = False):
         self.grid = grid
         self.step = step_size
         self.goal_bias = goal_bias
@@ -40,6 +40,7 @@ class RRTStar:
         self.max_radius = max_radius
         self.sampler = sampler if sampler is not None else UniformSampler(grid)
         self.stop_at_first = stop_at_first
+        self.record_growth = record_growth  # log tree growth for animations (common/viz.py)
         free_area = float((grid == FREE).sum())
         # gamma > gamma* = 2 (1 + 1/d)^(1/d) (free_area / unit_ball)^(1/d), d = 2
         self.gamma = gamma_scale * 2.0 * math.sqrt(1.5) * math.sqrt(free_area / math.pi)
@@ -61,6 +62,8 @@ class RRTStar:
         parents, costs, children = [-1], [0.0], [[]]
         goal_nodes = []  # nodes with a free straight line to the goal within step_size
         cost_hist, node_hist = [], []
+        rec = self.record_growth
+        node_iter, first_parent, rewires, best_hist = [0], [-1], [], []  # record_growth only
         best_cost, best_node = math.inf, -1
         first_it = first_t = None
         # Samplers may optionally implement set_solution(cost) to hear about better paths.
@@ -92,6 +95,9 @@ class RRTStar:
                 costs.append(parent_cost)
                 children.append([])
                 children[parent].append(i)
+                if rec:
+                    node_iter.append(it)
+                    first_parent.append(parent)
 
                 # Rewire: route nearby nodes through the new node when that is cheaper.
                 for j, dj in zip(near, d_near):
@@ -103,6 +109,8 @@ class RRTStar:
                         children[parents[j]].remove(j)
                         parents[j] = i
                         children[i].append(j)
+                        if rec:
+                            rewires.append((it, j, i))
                         delta = c_new - costs[j]
                         stack = [j]
                         while stack:  # push the cost change down the subtree
@@ -126,12 +134,19 @@ class RRTStar:
                     first_it, first_t = it, time.perf_counter() - t0
             cost_hist.append(best_cost)
             node_hist.append(index.n)
+            if rec:
+                best_hist.append(best_node)
             if first_it is not None and self.stop_at_first:
                 break
 
         total = time.perf_counter() - t0
         nodes = index.pts[:index.n].copy()
         found = best_node >= 0
+        growth = None
+        if rec:
+            growth = TreeGrowth(node_iter=np.array(node_iter), first_parent=np.array(first_parent),
+                                rewires=np.array(rewires, dtype=np.int64).reshape(-1, 3),
+                                best_node=np.array(best_hist, dtype=np.int64))
         return PlanResult(
             success=found,
             path=extract_path(nodes, parents, best_node, goal) if found else None,
@@ -140,4 +155,5 @@ class RRTStar:
             cost_history=np.array(cost_hist), node_history=np.array(node_hist),
             info=dict(planner="RRT*", step_size=self.step, goal_bias=self.goal_bias,
                       max_radius=self.max_radius, gamma=self.gamma),
+            growth=growth,
         )

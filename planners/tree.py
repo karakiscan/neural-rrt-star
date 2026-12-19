@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -73,6 +73,7 @@ class PlanResult:
     cost_history: np.ndarray              # best cost after each iteration (inf before a solution)
     node_history: np.ndarray              # node count after each iteration
     info: dict = field(default_factory=dict)
+    growth: Optional["TreeGrowth"] = None  # per-iteration tree history (record_growth=True only)
 
     @property
     def n_nodes(self) -> int:
@@ -84,6 +85,38 @@ class PlanResult:
         return (f"cost {self.cost:.2f} | first solution at it {self.first_solution_iter} "
                 f"({self.first_solution_time * 1000:.0f} ms) | {self.iterations} it, "
                 f"{self.n_nodes} nodes, {self.total_time:.2f} s")
+
+
+@dataclass
+class TreeGrowth:
+    """Compact log of how the tree grew, enough to rebuild it at any iteration.
+
+    Instead of a copy of the tree per iteration we keep the events: when each
+    node was added and to which parent, every rewire, and the best goal node
+    after each iteration. Replaying them gives the exact tree the planner had.
+    """
+    node_iter: np.ndarray        # (n,) iteration that added each node (0 for the root)
+    first_parent: np.ndarray     # (n,) parent each node got when it was added (-1 for the root)
+    rewires: np.ndarray          # (k, 3) rows of (iteration, node, new parent), in order
+    best_node: np.ndarray        # (iterations,) best goal node after each iteration, -1 if none
+
+    def snapshots(self, iterations: Sequence[int]) -> Iterator[Tuple[int, np.ndarray, int]]:
+        """For each iteration in `iterations` (ascending, 1-based) yield
+        (n_nodes, parents, best_node) of the tree after that iteration.
+        `parents` is reused between yields; copy it if you keep it."""
+        parents = self.first_parent.copy()
+        n_total = len(parents)
+        # parents of nodes not added yet stay at first_parent and are ignored
+        rw = 0
+        for it in iterations:
+            if not 1 <= it <= len(self.best_node):
+                raise ValueError(f"iteration {it} outside 1..{len(self.best_node)}")
+            while rw < len(self.rewires) and self.rewires[rw, 0] <= it:
+                _, node, parent = self.rewires[rw]
+                parents[node] = parent
+                rw += 1
+            n = int(np.searchsorted(self.node_iter, it, side="right")) if n_total else 0
+            yield n, parents[:n], int(self.best_node[it - 1])
 
 
 def steer(p_from: np.ndarray, p_to: np.ndarray, step: float) -> np.ndarray:
