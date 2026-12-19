@@ -184,7 +184,7 @@ test map with the same seed and saves an animation of both trees growing, with
 the best path and the path cost / A* over iterations:
 
 ```
-python -m experiments.animate_planners --cnn runs/unet/best.pt --index 7 42 933 --iters 1500
+python -m experiments.animate_planners --cnn runs/unet/best.pt --index 791 444 42 --iters 1500
 ```
 
 It writes `outputs/sim_map{i}.gif` (`--mp4` for video) and a still of the last
