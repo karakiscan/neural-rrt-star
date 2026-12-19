@@ -209,7 +209,8 @@ def main() -> None:
             rng = np.random.default_rng([args.seed, int(i), 0])
             res = make_planner(name, grid, min(args.iters, 1000), args.mu, cnn).plan(start, goal, rng)
             plot_result(grid, res, start, goal, ref_path=ref, ax=axes[row, col], legend=False,
-                        heatmap=res.info.get("heatmap"),
+                        heatmap=(None if res.info.get("heatmap") is None else
+                                 np.where(res.info["heatmap"] > 0.05, res.info["heatmap"], 0)),
                         title=f"{name}\nmap #{i}: 1st path @ it {res.first_solution_iter}, "
                               f"cost {res.cost:.1f} (A* {d['opt_lens'][i]:.1f})")
             axes[row, col].title.set_fontsize(9)
