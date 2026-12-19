@@ -176,3 +176,23 @@ video with ffmpeg; anything else writes a GIF.
   those iterations, rewires included.
 * `common/viz.py`: `animate_growth(grid, results, start, goal, out_path, ...)`
   draws any number of recorded runs side by side with `FuncAnimation`.
+
+## RRT* vs. Neural RRT* simulation with cost curve
+
+`experiments/animate_planners.py` runs RRT* and Neural RRT* (U-Net) on the same
+test map with the same seed and saves an animation of both trees growing, with
+the best path and the path cost / A* over iterations:
+
+```
+python -m experiments.animate_planners --cnn runs/unet/best.pt --index 7 42 933 --iters 1500
+```
+
+It writes `outputs/sim_map{i}.gif` (`--mp4` for video) and a still of the last
+frame. For the statistics, compare only these two planners with
+`compare_planners --cnn U-Net=runs/unet/best.pt --skip "Informed RRT*"
+--skip "Neural RRT* (oracle)" --skip "Neural RRT* (mirrored)"`. Both are in the
+Colab notebook. Costs are relative to the 8-connected A* length, so values a
+little below 1 are expected (the planners move at any angle).
+
+It is built on `record_growth` / `TreeGrowth` above and adds a path cost / A*
+panel below the two trees, with the first-path iterations marked.
