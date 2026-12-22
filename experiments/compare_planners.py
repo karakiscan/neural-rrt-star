@@ -12,7 +12,7 @@ times per map with different seeds.
 fallback_mu when the heat map does not connect start and goal.
 
 Writes outputs/compare_planners.csv and figures in outputs/. Neural RRT* uses
-mu = 0.5 (half the samples from the heat map) unless --mu is given.
+mu = 0.75 (75% of the samples from the heat map) unless --mu is given.
 """
 
 import argparse
@@ -100,7 +100,7 @@ def main() -> None:
     ap.add_argument("--maps", type=int, default=10)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--iters", type=int, default=3000)
-    ap.add_argument("--mu", type=float, default=0.5)
+    ap.add_argument("--mu", type=float, default=0.75)
     ap.add_argument("--seed", type=int, default=412)
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--cnn", action="append", default=None,

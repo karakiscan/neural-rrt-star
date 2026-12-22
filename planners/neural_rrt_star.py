@@ -5,7 +5,7 @@ optimal path probably is. Each sample comes from the heat map with probability
 mu, otherwise uniformly from the whole map. The uniform part keeps the planner
 probabilistically complete even when the heat map is wrong.
 
-    planner = NeuralRRTStar(grid, predictor=my_cnn, mu=0.5)      # Neural RRT*
+    planner = NeuralRRTStar(grid, predictor=my_cnn, mu=0.75)      # Neural RRT*
     planner = RRTStar(grid)                                      # plain RRT*
     planner = InformedRRTStar(grid)                              # Informed RRT*
 
@@ -31,7 +31,7 @@ from planners.rrt_star import RRTStar
 from planners.samplers import CellWeightSampler, InformedSampler, MixtureSampler, UniformSampler
 
 
-def heatmap_sampler(grid: np.ndarray, heatmap: np.ndarray, mu: float = 0.5):
+def heatmap_sampler(grid: np.ndarray, heatmap: np.ndarray, mu: float = 0.75):
     """Mixture of heat-map sampling (prob. mu) and uniform sampling (1 - mu)."""
     uniform = UniformSampler(grid)
     w = np.clip(heatmap, 0, None) * (grid == FREE)
@@ -41,7 +41,7 @@ def heatmap_sampler(grid: np.ndarray, heatmap: np.ndarray, mu: float = 0.5):
 
 
 class NeuralRRTStar(RRTStar):
-    def __init__(self, grid: np.ndarray, predictor, mu: float = 0.5,
+    def __init__(self, grid: np.ndarray, predictor, mu: float = 0.75,
                  fallback_mu: Optional[float] = None, connect_threshold: float = 0.05, **kw):
         super().__init__(grid, **kw)
         self.predictor = predictor

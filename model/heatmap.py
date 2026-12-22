@@ -81,7 +81,7 @@ class CNNHeatmap:
     obstacle cells set to 0.
 
         predictor = CNNHeatmap("runs/unet/best.pt")
-        planner = NeuralRRTStar(grid, predictor, mu=0.5)
+        planner = NeuralRRTStar(grid, predictor, mu=0.75)
 
     tta=True (test-time augmentation) runs the map in all 8 rotations/mirrors as
     one batch, maps each output back and averages them. Where the network is
