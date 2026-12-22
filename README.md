@@ -95,7 +95,7 @@ in git.
   (blurred, dilated A* path), `MirroredHeatmap` (the oracle flipped
   left-right, deliberately wrong) and `UniformHeatmap`.
 * `planners/neural_rrt_star.py`:
-  * `NeuralRRTStar(grid, predictor, mu=0.5)` is RRT* where a fraction `mu` of
+  * `NeuralRRTStar(grid, predictor, mu=0.75)` is RRT* where a fraction `mu` of
     the samples comes from the heat map and the rest is uniform.
   * `InformedRRTStar(grid)` samples inside the start/goal ellipse once it has
     a path.
@@ -121,7 +121,7 @@ overlays predicted heat maps on A* paths for test maps.
   symmetries), mixed precision on GPU; keeps the checkpoint with the lowest
   validation loss.
 * `model/heatmap.py`: `CNNHeatmap("runs/unet/best.pt")` is the predictor:
-  `NeuralRRTStar(grid, CNNHeatmap(...), mu=0.5)`.
+  `NeuralRRTStar(grid, CNNHeatmap(...), mu=0.75)`.
 
 Checkpoints (`*.pt`) and `runs/` are not in git.
 
@@ -184,7 +184,7 @@ test map with the same seed and saves an animation of both trees growing, with
 the best path and the path cost / A* over iterations:
 
 ```
-python -m experiments.animate_planners --cnn runs/unet/best.pt --index 949 276 42 --iters 1500
+python -m experiments.animate_planners --cnn runs/unet/best.pt --index 1247 667 42 --iters 1500
 ```
 
 It writes `outputs/sim_map{i}.gif` (`--mp4` for video) and a still of the last
@@ -214,8 +214,8 @@ python -m experiments.report_table
   leave a gap in the band, or pick the side A* did not. We tried a near-optimal
   training target (`--target near_optimal`) and test-time augmentation; they
   did not give a clear improvement, so the results use the plain A* target.
-  The uniform half of the samples (mu = 0.5) keeps the planner complete when
-  the heat map is wrong.
+  The uniform quarter of the samples (mu = 0.75) lets the planner still find
+  a path when the heat map is wrong.
 - **Coverage underestimates quality.** "A* path coverage" counts a correct band
   around an equally short path as a miss.
 - **Small, synthetic, static maps.** 64x64 2D grids from one generator, a point
@@ -225,6 +225,8 @@ python -m experiments.report_table
   a CPU). On these small maps RRT* finds its first path in about as long, so
   fewer iterations do not always mean less time; the gain should grow with
   harder maps and more expensive collision checks.
-- **Fixed settings.** mu = 0.5, step size and iteration budget were not tuned,
-  and the planners are pure Python, so absolute times are only comparable
+- **Few tuned settings.** Only mu was compared (0, 0.25, 0.5, 0.75, 0.9 on 100
+  validation maps x 3 runs; 0.75 had the lowest mean iterations to the first
+  path). Its gain over 0.5 is small. Step size and iteration budget were not
+  tuned, and the planners are pure Python, so absolute times are only comparable
   within this project.

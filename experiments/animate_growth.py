@@ -27,7 +27,7 @@ def main(argv=None):
     ap.add_argument("--index", type=int, default=38, help="test sample index (map, start, goal)")
     ap.add_argument("--split", default="test", choices=["train", "val", "test"])
     ap.add_argument("--iters", type=int, default=1500)
-    ap.add_argument("--mu", type=float, default=0.5, help="share of samples from the heat map")
+    ap.add_argument("--mu", type=float, default=0.75, help="share of samples from the heat map")
     ap.add_argument("--cnn", help="U-Net checkpoint; default is the oracle stand-in heat map")
     ap.add_argument("--tta", action="store_true", help="CNN test-time augmentation (8 symmetries)")
     ap.add_argument("--informed", action="store_true", help="also animate Informed RRT*")

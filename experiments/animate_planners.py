@@ -149,7 +149,7 @@ def main() -> None:
     ap.add_argument("--data", default="data/test.npz")
     ap.add_argument("--index", type=int, nargs="+", default=[0, 1, 2], help="test map indices")
     ap.add_argument("--iters", type=int, default=1500)
-    ap.add_argument("--mu", type=float, default=0.5)
+    ap.add_argument("--mu", type=float, default=0.75)
     ap.add_argument("--tta", action="store_true", help="8-way test-time augmentation for the U-Net")
     ap.add_argument("--frames", type=int, default=70, help="tree snapshots per run")
     ap.add_argument("--fps", type=int, default=10)
